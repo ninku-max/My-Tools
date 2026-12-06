@@ -129,3 +129,27 @@ small, .hint { font-size: .82rem; color: var(--muted); font-weight: 400; }
   .side { order: 0; position: sticky; top: 1rem; }
 }
 .side #status { text-align: center; }
+/* Tema gelap otomatis, mengikuti pengaturan HP */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111318;
+    --card: #1a1d25;
+    --line: #2b303b;
+    --field-line: #3a4150;
+    --text: #e6e8ee;
+    --muted: #9aa3b2;
+    --accent: #818cf8;
+    --accent-soft: #252a4a;
+  }
+  html { color-scheme: dark; }
+  input[type="text"], input[type="number"], input[type="file"], select, textarea {
+    background: #14171e;
+    color: var(--text);
+  }
+  button.sec { background: #2a2f3b; color: var(--text); }
+  button:disabled { background: #3a3f4b; color: #8b91a0; }
+  .seg { background: #242833; }
+  .seg input:checked + span { background: #343a48; color: var(--text); }
+  .drop, .icons button, .thumbs button, #results button { background: #161922; }
+  .checker { background-color: #1a1d25; }
+  }
