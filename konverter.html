@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Convert File</title>
+<title>Konverter File</title>
 <style>
   [hidden] { display: none !important; }
   * { box-sizing: border-box; }
@@ -12,23 +12,23 @@
   .card { border: 1px solid #ddd; border-radius: 12px; padding: 1rem; margin-bottom: 1rem; }
   label { display: block; font-weight: 600; margin-top: .7rem; }
   input, select { width: 100%; padding: .5rem; font-size: 1rem; border: 1px solid #bbb; border-radius: 6px; font-family: inherit; }
-  .row { display: flex; gap: .5rem; }
-  .row > * { flex: 1; }
+  .row { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .row > * { flex: 1; min-width: 140px; }
   .hint { font-weight: normal; font-size: .85rem; color: #666; }
+  .item { display: flex; justify-content: space-between; gap: .5rem; border-bottom: 1px solid #eee; padding: .4rem 0; font-size: .9rem; }
+  .item small { color: #666; white-space: nowrap; }
   button { padding: .6rem 1rem; border: 0; border-radius: 8px; background: #2563eb; color: #fff; font-size: 1rem; cursor: pointer; margin-top: .8rem; }
   button:disabled { background: #999; cursor: not-allowed; }
-  #list { font-size: .9rem; margin-top: .6rem; }
-  #list div { border-bottom: 1px solid #eee; padding: .3rem 0; }
   #status { color: #444; min-height: 1.4em; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Convert File</h1>
+  <h1>Konverter File</h1>
 
   <section class="card">
-    <label for="files">Pilih file <span class="hint">JPG, PNG, WebP, atau SVG. Bisa lebih dari satu.</span></label>
-    <input id="files" type="file" multiple accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg">
+    <label for="files">Pilih file <span class="hint">gambar, audio, PDF, Word (DOCX), TXT, MD, CSV, JSON, atau HTML. Bisa banyak, tetapi harus satu jenis.</span></label>
+    <input id="files" type="file" multiple>
     <div id="list"></div>
   </section>
 
@@ -36,20 +36,16 @@
     <div class="row">
       <div>
         <label for="fmt">Format tujuan</label>
-        <select id="fmt">
-          <option value="image/jpeg">JPG</option>
-          <option value="image/png">PNG</option>
-          <option value="image/webp">WebP</option>
-        </select>
+        <select id="fmt" disabled><option>Pilih file dulu</option></select>
       </div>
       <div>
-        <label for="q">Kualitas (JPG/WebP)</label>
+        <label for="q">Kualitas JPG/WebP (10–100)</label>
         <input id="q" type="number" min="10" max="100" value="92">
       </div>
     </div>
     <div class="row">
       <div>
-        <label for="maxSide">Sisi terpanjang maks. (px)</label>
+        <label for="maxSide">Sisi terpanjang gambar maks. (px)</label>
         <input id="maxSide" type="number" min="0" value="0">
         <span class="hint">0 = ukuran asli</span>
       </div>
@@ -61,27 +57,83 @@
     <button id="go" type="button" disabled>Convert & Download</button>
     <p id="status" role="status"></p>
   </section>
+
+  <section class="card">
+    <strong>Catatan</strong>
+    <p class="hint">Semua proses berjalan di HP kamu, file tidak dikirim ke server. Video belum didukung. Format .doc lama, Excel, dan PowerPoint belum termasuk.</p>
+  </section>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script>
-const $ = (id) => document.getElementById(id);
+  const $ = (id) => document.getElementById(id);
 const setStatus = (m) => { $('status').textContent = m; };
-const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
-let files = [];
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-$('files').addEventListener('change', () => {
-  files = [...$('files').files];
-  $('list').innerHTML = '';
-  files.forEach((f) => {
-    const d = document.createElement('div');
-    d.textContent = `${f.name} (${(f.size / 1024).toFixed(0)} KB)`;
-    $('list').appendChild(d);
-  });
-  $('go').disabled = files.length === 0;
-  setStatus(files.length ? `${files.length} file dipilih.` : '');
-});
+const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg', 'avif'];
+const AUDIO_EXT = ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac', 'opus'];
+const TEXT_EXT = ['txt', 'md'];
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
+const TARGETS = {
+  image: [
+    { value: 'image/jpeg', ext: 'jpg', label: 'JPG' },
+    { value: 'image/png', ext: 'png', label: 'PNG' },
+    { value: 'image/webp', ext: 'webp', label: 'WebP' },
+    { value: 'ico', ext: 'ico', label: 'ICO (favicon)' },
+    { value: 'pdf', ext: 'pdf', label: 'PDF' },
+  ],
+  audio: [{ value: 'wav', ext: 'wav', label: 'WAV (16-bit)' }],
+  pdf: [
+    { value: 'txt', ext: 'txt', label: 'TXT (teks)' },
+    { value: 'docx', ext: 'docx', label: 'Word (DOCX, teks)' },
+    { value: 'image/png', ext: 'png', label: 'PNG (tiap halaman)' },
+    { value: 'image/jpeg', ext: 'jpg', label: 'JPG (tiap halaman)' },
+  ],
+  docx: [
+    { value: 'txt', ext: 'txt', label: 'TXT' },
+    { value: 'pdf', ext: 'pdf', label: 'PDF (teks)' },
+  ],
+  csv: [
+    { value: 'json', ext: 'json', label: 'JSON' },
+    { value: 'txt', ext: 'txt', label: 'TXT' },
+  ],
+  json: [
+    { value: 'csv', ext: 'csv', label: 'CSV' },
+    { value: 'txt', ext: 'txt', label: 'TXT' },
+  ],
+  text: [
+    { value: 'txt', ext: 'txt', label: 'TXT' },
+    { value: 'docx', ext: 'docx', label: 'Word (DOCX)' },
+    { value: 'pdf', ext: 'pdf', label: 'PDF' },
+    { value: 'base64', ext: 'txt', label: 'Base64' },
+  ],
+  html: [{ value: 'txt', ext: 'txt', label: 'TXT (tanpa tag HTML)' }],
+};
+
+const extOf = (kind, target) => TARGETS[kind].find((t) => t.value === target).ext;
+const textBlob = (s) => new Blob([s], { type: 'text/plain;charset=utf-8' });
+const one = (ext, blob, tag = '') => [{ ext, blob, tag }];
+
+// Tentukan jenis file dari ekstensi atau tipe MIME
+function kindOf(file) {
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  const t = file.type || '';
+  if (ext === 'pdf' || t === 'application/pdf') return 'pdf';
+  if (ext === 'docx' || t === DOCX_MIME) return 'docx';
+  if (IMAGE_EXT.includes(ext) || t.startsWith('image/')) return 'image';
+  if (AUDIO_EXT.includes(ext) || t.startsWith('audio/')) return 'audio';
+  if (ext === 'csv') return 'csv';
+  if (ext === 'json') return 'json';
+  if (ext === 'html' || ext === 'htm') return 'html';
+  if (TEXT_EXT.includes(ext) || t.startsWith('text/')) return 'text';
+  return null;
+}
+
+// ---------- Gambar ----------
 function loadImage(file) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -92,37 +144,303 @@ function loadImage(file) {
   });
 }
 
-async function convert(file, fmt, quality, maxSide, bg) {
-  const img = await loadImage(file);
-  // SVG tanpa ukuran eksplisit bisa memberi 0, jadi pakai 1024 sebagai cadangan
+function drawCanvas(img, maxSide, bg, fill) {
   let w = img.naturalWidth || img.width || 1024;
   let h = img.naturalHeight || img.height || 1024;
   if (maxSide > 0 && Math.max(w, h) > maxSide) {
     const s = maxSide / Math.max(w, h);
-    w = Math.round(w * s);
-    h = Math.round(h * s);
+    w = Math.max(1, Math.round(w * s));
+    h = Math.max(1, Math.round(h * s));
   }
-
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  // JPG tidak punya transparansi, jadi area transparan diisi warna latar
-  if (fmt === 'image/jpeg') {
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
-  }
+  if (fill) { ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h); }
   ctx.drawImage(img, 0, 0, w, h);
+  return canvas;
+}
 
+function canvasToBlob(canvas, type, quality) {
   return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error(`Gagal convert ${file.name}`))),
-      fmt,
-      fmt === 'image/png' ? undefined : quality
-    );
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Gagal membuat file'))), type, quality);
   });
+}
+
+function squareCanvas(img, size) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  const sw = img.naturalWidth || img.width || 1024;
+  const sh = img.naturalHeight || img.height || 1024;
+  const s = Math.min(size / sw, size / sh);
+  const w = sw * s, h = sh * s;
+  ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+  return c;
+}
+
+// File ICO berisi beberapa ukuran (PNG di dalam ICO)
+async function makeIco(img) {
+  const sizes = [16, 32, 48, 256];
+  const datas = [];
+  for (const s of sizes) {
+    const blob = await canvasToBlob(squareCanvas(img, s), 'image/png');
+    datas.push(new Uint8Array(await blob.arrayBuffer()));
+  }
+  const headerLen = 6 + 16 * sizes.length;
+  const total = headerLen + datas.reduce((n, d) => n + d.length, 0);
+  const buf = new ArrayBuffer(total);
+  const view = new DataView(buf);
+  const bytes = new Uint8Array(buf);
+  view.setUint16(0, 0, true);
+  view.setUint16(2, 1, true);
+  view.setUint16(4, sizes.length, true);
+  let offset = headerLen;
+  sizes.forEach((s, i) => {
+    const o = 6 + 16 * i;
+    const dim = s >= 256 ? 0 : s;
+    view.setUint8(o, dim);
+    view.setUint8(o + 1, dim);
+    view.setUint8(o + 2, 0);
+    view.setUint8(o + 3, 0);
+    view.setUint16(o + 4, 1, true);
+    view.setUint16(o + 6, 32, true);
+    view.setUint32(o + 8, datas[i].length, true);
+    view.setUint32(o + 12, offset, true);
+    bytes.set(datas[i], offset);
+    offset += datas[i].length;
+  });
+  return new Blob([buf], { type: 'image/x-icon' });
+}
+
+function imageToPdf(img, opts) {
+  const canvas = drawCanvas(img, opts.maxSide, opts.bg, true);
+  const { jsPDF } = window.jspdf;
+  const w = canvas.width, h = canvas.height;
+  const pdf = new jsPDF({ orientation: w >= h ? 'landscape' : 'portrait', unit: 'px', format: [w, h] });
+  pdf.addImage(canvas.toDataURL('image/jpeg', opts.quality), 'JPEG', 0, 0, w, h);
+  return pdf.output('blob');
+}
+
+// ---------- Audio ----------
+async function audioToWav(file) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  try {
+    const buf = await ctx.decodeAudioData(await file.arrayBuffer());
+    return encodeWav(buf);
+  } finally {
+    ctx.close();
+  }
+}
+
+function encodeWav(audio) {
+  const ch = audio.numberOfChannels;
+  const rate = audio.sampleRate;
+  const len = audio.length;
+  const dataSize = len * ch * 2;
+  const buf = new ArrayBuffer(44 + dataSize);
+  const v = new DataView(buf);
+  const str = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + dataSize, true); str(8, 'WAVE');
+  str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, ch, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate * ch * 2, true); v.setUint16(32, ch * 2, true);
+  v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, dataSize, true);
+  const chans = [];
+  for (let c = 0; c < ch; c++) chans.push(audio.getChannelData(c));
+  let off = 44;
+  for (let i = 0; i < len; i++) {
+    for (let c = 0; c < ch; c++) {
+      const s = Math.max(-1, Math.min(1, chans[c][i]));
+      v.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      off += 2;
+    }
+  }
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+// ---------- CSV dan JSON ----------
+function parseCsv(text) {
+  const rows = [];
+  let row = [], field = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') q = false;
+      else field += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); rows.push(row); row = []; field = '';
+    } else field += c;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows.filter((r) => !(r.length === 1 && r[0] === ''));
+}
+
+function csvToObjects(text) {
+  const rows = parseCsv(text.replace(/^\uFEFF/, ''));
+  if (rows.length === 0) return [];
+  const head = rows[0];
+  return rows.slice(1).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ''])));
+}
+
+function objectsToCsv(data) {
+  const arr = Array.isArray(data) ? data : [data];
+  if (!arr.every((o) => o && typeof o === 'object' && !Array.isArray(o))) {
+    throw new Error('JSON harus berupa daftar objek, misalnya [{"nama": "A"}].');
+  }
+  const cols = [];
+  arr.forEach((o) => Object.keys(o).forEach((k) => { if (!cols.includes(k)) cols.push(k); }));
+  const esc = (v) => {
+    const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return [cols.map(esc).join(','), ...arr.map((o) => cols.map((c) => esc(o[c])).join(','))].join('\r\n');
+}
+
+// ---------- PDF ----------
+async function openPdf(file) {
+  const data = new Uint8Array(await file.arrayBuffer());
+  return pdfjsLib.getDocument({ data }).promise;
+}
+
+// Ambil teks dari semua halaman. PDF hasil scan (gambar) tidak punya teks.
+async function pdfText(file) {
+  const doc = await openPdf(file);
+  const pages = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i);
+    const content = await page.getTextContent();
+    let text = '';
+    for (const item of content.items) {
+      text += (item.str || '') + (item.hasEOL ? '\n' : ' ');
+    }
+    pages.push(text.replace(/[ \t]+\n/g, '\n').trim());
+  }
+  return pages.join('\n\n');
+}
+
+// Render setiap halaman menjadi gambar
+async function pdfPages(file, target, opts) {
+  const doc = await openPdf(file);
+  const ext = extOf('pdf', target);
+  const out = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    setStatus(`Halaman ${i}/${doc.numPages}...`);
+    const page = await doc.getPage(i);
+    const base = page.getViewport({ scale: 1 });
+    const scale = opts.maxSide > 0 ? opts.maxSide / Math.max(base.width, base.height) : 2;
+    const vp = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(vp.width);
+    canvas.height = Math.round(vp.height);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    const blob = await canvasToBlob(canvas, target, target === 'image/png' ? undefined : opts.quality);
+    out.push({ ext, blob, tag: `-hal${i}` });
+  }
+  return out;
+}
+
+// ---------- Word (DOCX) ----------
+async function docxText(file) {
+  const res = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+  return res.value;
+}
+
+// Membuat file .docx sederhana berisi paragraf teks
+async function makeDocx(lines) {
+  const esc = (s) => s
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const paras = lines
+    .map((l) => (l.trim() ? `<w:p><w:r><w:t xml:space="preserve">${esc(l)}</w:t></w:r></w:p>` : '<w:p/>'))
+    .join('');
+  const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', `${head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`);
+  zip.file('_rels/.rels', `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
+  zip.file('word/document.xml', `${head}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paras}<w:sectPr/></w:body></w:document>`);
+  return zip.generateAsync({ type: 'blob', mimeType: DOCX_MIME });
+}
+
+// Teks polos ke PDF A4, dengan pindah halaman otomatis
+function textToPdf(lines) {
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+  const margin = 15;
+  const width = 210 - margin * 2;
+  const maxY = 297 - margin;
+  pdf.setFontSize(11);
+  let y = margin;
+  for (const line of lines) {
+    for (const part of pdf.splitTextToSize(line || ' ', width)) {
+      if (y > maxY) { pdf.addPage(); y = margin; }
+      pdf.text(part, margin, y);
+      y += 6;
+    }
+  }
+  return pdf.output('blob');
+}
+
+// ---------- Konversi per jenis file ----------
+// Setiap hasil berupa daftar { ext, blob, tag }. PDF bisa menghasilkan banyak file.
+async function convertOne(file, kind, target, opts) {
+  if (kind === 'pdf') {
+    if (target === 'image/png' || target === 'image/jpeg') return pdfPages(file, target, opts);
+    const text = await pdfText(file);
+    if (target === 'docx') return one('docx', await makeDocx(text.split(/\r?\n/)));
+    return one('txt', textBlob(text));
+  }
+
+  if (kind === 'docx') {
+    const text = await docxText(file);
+    if (target === 'pdf') return one('pdf', textToPdf(text.split(/\r?\n/)));
+    return one('txt', textBlob(text));
+  }
+
+  if (kind === 'image') {
+    const img = await loadImage(file);
+    if (target === 'ico') return one('ico', await makeIco(img));
+    if (target === 'pdf') return one('pdf', imageToPdf(img, opts));
+    const canvas = drawCanvas(img, opts.maxSide, opts.bg, target === 'image/jpeg');
+    const blob = await canvasToBlob(canvas, target, target === 'image/png' ? undefined : opts.quality);
+    return one(extOf('image', target), blob);
+  }
+
+  if (kind === 'audio') return one('wav', await audioToWav(file));
+
+  const text = await file.text();
+  if (target === 'docx') return one('docx', await makeDocx(text.split(/\r?\n/)));
+  if (target === 'pdf') return one('pdf', textToPdf(text.split(/\r?\n/)));
+  if (target === 'base64') {
+    const bytes = new TextEncoder().encode(text);
+    let bin = '';
+    bytes.forEach((b) => { bin += String.fromCharCode(b); });
+    return one('txt', textBlob(btoa(bin)));
+  }
+  if (kind === 'html') {
+    const doc = new DOMParser().parseFromString(text, 'text/html');
+    doc.querySelectorAll('script, style').forEach((n) => n.remove());
+    const plain = (doc.body?.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
+    return one('txt', textBlob(plain));
+  }
+  if (kind === 'csv' && target === 'json') {
+    return one('json', new Blob([JSON.stringify(csvToObjects(text), null, 2)], { type: 'application/json' }));
+  }
+  if (kind === 'json' && target === 'csv') {
+    return one('csv', new Blob(['\uFEFF' + objectsToCsv(JSON.parse(text))], { type: 'text/csv;charset=utf-8' }));
+  }
+  return one('txt', textBlob(text));
 }
 
 function download(blob, name) {
@@ -132,28 +450,86 @@ function download(blob, name) {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  let files = [];
+const KIND_LABEL = { image: 'gambar', audio: 'audio', csv: 'CSV', json: 'JSON', text: 'teks', html: 'HTML', pdf: 'PDF', docx: 'Word' };
+
+function renderList() {
+  const list = $('list');
+  list.innerHTML = '';
+  files.forEach((f) => {
+    const kind = kindOf(f);
+    const div = document.createElement('div');
+    div.className = 'item';
+    const name = document.createElement('span');
+    name.textContent = f.name;
+    const info = document.createElement('small');
+    info.textContent = kind ? `${(f.size / 1024).toFixed(0)} KB · ${KIND_LABEL[kind]}` : 'tidak didukung';
+    div.append(name, info);
+    list.appendChild(div);
+  });
 }
+
+function updateTargets() {
+  const sel = $('fmt');
+  sel.innerHTML = '';
+  const kinds = files.map(kindOf);
+  const ok = files.length > 0 && !kinds.includes(null) && new Set(kinds).size === 1;
+
+  if (!ok) {
+    const o = document.createElement('option');
+    o.textContent = files.length === 0 ? 'Pilih file dulu' : 'Pilih file yang didukung dan berjenis sama';
+    sel.appendChild(o);
+    sel.disabled = true;
+    $('go').disabled = true;
+    return;
+  }
+  TARGETS[kinds[0]].forEach((t) => {
+    const o = document.createElement('option');
+    o.value = t.value;
+    o.textContent = t.label;
+    sel.appendChild(o);
+  });
+  sel.disabled = false;
+  $('go').disabled = false;
+}
+
+$('files').addEventListener('change', () => {
+  files = [...$('files').files];
+  renderList();
+  updateTargets();
+  setStatus(files.length ? `${files.length} file dipilih.` : '');
+});
 
 $('go').addEventListener('click', async () => {
   if (files.length === 0) return;
-  const fmt = $('fmt').value;
-  const ext = EXT[fmt];
-  const quality = Math.min(100, Math.max(10, Number($('q').value) || 92)) / 100;
-  const maxSide = Math.max(0, Number($('maxSide').value) || 0);
-  const bg = $('bg').value;
+  const kind = kindOf(files[0]);
+  const target = $('fmt').value;
+  const opts = {
+    quality: Math.min(100, Math.max(10, Number($('q').value) || 92)) / 100,
+    maxSide: Math.max(0, Number($('maxSide').value) || 0),
+    bg: $('bg').value,
+  };
 
   $('go').disabled = true;
   try {
-    const used = new Map();
     const outputs = [];
+    const names = new Set();
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
       setStatus(`Mengonversi ${i + 1}/${files.length}: ${f.name}`);
-      const blob = await convert(f, fmt, quality, maxSide, bg);
       const base = f.name.replace(/\.[^.]+$/, '');
-      const n = (used.get(base) || 0) + 1;
-      used.set(base, n);
-      outputs.push({ name: `${n > 1 ? `${base}-${n}` : base}.${ext}`, blob });
+      const results = await convertOne(f, kind, target, opts);
+      for (const r of results) {
+        let name = `${base}${r.tag}.${r.ext}`;
+        let n = 1;
+        while (names.has(name)) {
+          n++;
+          name = `${base}${r.tag}-${n}.${r.ext}`;
+        }
+        names.add(name);
+        outputs.push({ name, blob: r.blob });
+      }
     }
 
     if (outputs.length === 1) {
