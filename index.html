@@ -43,3 +43,58 @@ for (const t of TOOLS) {
 </script>
 </body>
 </html>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Tools</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .tools { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); margin-top: 1.25rem; }
+  .tools .card { margin: 0; transition: border-color .15s, box-shadow .15s; }
+  a.tool { display: block; text-decoration: none; color: var(--text); }
+  a.tool:hover, a.tool:focus-visible { border-color: var(--accent); box-shadow: 0 6px 18px rgba(79, 70, 229, .12); outline: none; }
+  .tool-ico { display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: .75rem; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 1.1rem; }
+  .tool h2 { margin: 0 0 .3rem; font-size: 1rem; }
+  .tool p { margin: 0; font-size: .9rem; color: var(--muted); }
+  .count { margin-top: 1.5rem; font-size: .82rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>My Tools</h1>
+    <p>Kumpulan alat yang berjalan langsung di browser. Tanpa server, tanpa akun.</p>
+  </header>
+  <div class="tools" id="tools"></div>
+  <p class="count" id="count"></p>
+</main>
+
+<script>
+// Tambahkan tool baru di sini: name, file (nama file di repo), icon (satu huruf), dan desc
+const TOOLS = [
+  { name: 'Pattern Generator', file: 'pattern.html', icon: 'P', desc: 'Buat ubin pola berulang dari ikon atau gambar.' },
+  { name: 'Generator Judul & Kata Kunci', file: 'keyword.html', icon: 'K', desc: 'Susun judul dan kata kunci untuk stok foto, vektor, atau video.' },
+  { name: 'Konverter File', file: 'konverter.html', icon: 'C', desc: 'Ubah gambar, audio, PDF, Word, teks, CSV, dan JSON.' },
+];
+
+const box = document.getElementById('tools');
+for (const t of TOOLS) {
+  const a = document.createElement('a');
+  a.className = 'card tool';
+  a.href = t.file;
+  const ico = document.createElement('div');
+  ico.className = 'tool-ico';
+  ico.textContent = t.icon;
+  const h = document.createElement('h2');
+  h.textContent = t.name;
+  const p = document.createElement('p');
+  p.textContent = t.desc;
+  a.append(ico, h, p);
+  box.appendChild(a);
+}
+document.getElementById('count').textContent = `${TOOLS.length} alat`;
+</script>
+</body>
+</html>
