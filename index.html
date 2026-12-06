@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Icon Generator</title>
+<style>
+  [hidden] { display: none !important; }
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #222; line-height: 1.4; }
+  h1 { font-size: 1.5rem; margin-bottom: 1rem; }
+  .card { border: 1px solid #ddd; border-radius: 12px; padding: 1rem; margin-bottom: 1rem; }
+  .tabs { display: flex; gap: 1.5rem; margin-bottom: 1rem; }
+  .drop { border: 2px dashed #aaa; border-radius: 12px; padding: 2rem; text-align: center; cursor: pointer; }
+  .drop.drag, .drop:focus-visible { border-color: #2563eb; background: #eff6ff; outline: none; }
+  .row { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin: .6rem 0; }
+  .row > :first-child { min-width: 110px; }
+  input[type="text"], select { padding: .4rem .6rem; font-size: 1rem; border: 1px solid #bbb; border-radius: 6px; }
+  input[type="text"] { flex: 1; min-width: 160px; }
+  #preview { display: block; width: 192px; height: 192px; margin: 0 auto 1rem; border: 1px solid #ddd; background: #fff; }
+  button { padding: .6rem 1.2rem; border: 0; border-radius: 8px; background: #2563eb; color: #fff; font-size: 1rem; cursor: pointer; }
+  button:disabled { background: #999; cursor: not-allowed; }
+  #status { min-height: 1.4em; color: #444; }
+  small { color: #666; }
+</style>
+</head>
+<body>
+  <main>
+  <h1>Icon Generator</h1>
+
+  <section class="card">
+    <div class="tabs">
+      <label><input type="radio" name="mode" value="image" checked> Dari gambar</label>
+      <label><input type="radio" name="mode" value="text"> Dari teks</label>
+    </div>
+
+    <div id="imageMode">
+      <div id="drop" class="drop" tabindex="0">
+        Klik atau seret gambar PNG / JPG / SVG ke sini
+        <br><small>Disarankan minimal 1024×1024 px</small>
+      </div>
+      <input id="file" type="file" accept="image/png,image/jpeg,image/svg+xml" hidden>
+    </div>
+
+    <div id="textMode" hidden>
+      <div class="row">
+        <label for="text">Teks</label>
+        <input id="text" type="text" placeholder="Contoh: A, Ab, 🚀">
+        <small>maks. 4 karakter</small>
+      </div>
+      <div class="row">
+        <label for="font">Font</label>
+        <select id="font">
+          <option value="sans-serif">Sans-serif</option>
+          <option value="serif">Serif</option>
+          <option value="monospace">Monospace</option>
+          <option value="Georgia">Georgia</option>
+          <option value="Arial Black">Arial Black</option>
+          <option value="Impact">Impact</option>
+          <option value="Courier New">Courier New</option>
+          <option value="cursive">Cursive</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="weight">Ketebalan</label>
+        <select id="weight">
+          <option value="400">Normal</option>
+          <option value="700" selected>Tebal</option>
+          <option value="900">Extra tebal</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="fg">Warna teks</label>
+        <input id="fg" type="color" value="#2563eb">
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <canvas id="preview" width="192" height="192"></canvas>
+
+    <div class="row">
+      <label for="padding">Padding</label>
+      <input id="padding" type="range" min="0" max="30" value="10">
+      <span id="padVal">10</span>%
+    </div>
+    <div class="row">
+      <label for="bg">Background</label>
+      <input id="bg" type="color" value="#ffffff">
+      <label><input id="transparent" type="checkbox"> Transparan (iOS tetap diberi background)</label>
+    </div>
+    <div class="row">
+      <span>Platform</span>
+      <label><input class="plat" type="checkbox" value="android" checked> Android</label>
+      <label><input class="plat" type="checkbox" value="pwa" checked> PWA</label>
+      <label><input class="plat" type="checkbox" value="ios" checked> iOS</label>
+      <label><input class="plat" type="checkbox" value="favicon" checked> Favicon</label>
+    </div>
+  </section>
+
+  <button id="gen" disabled>Generate & Download ZIP</button>
+  <p id="status" role="status"></p>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const SPECS = {
+  android: [
+    { path: 'android/mipmap-mdpi/ic_launcher.png', size: 48 },
+    { path: 'android/mipmap-hdpi/ic_launcher.png', size: 72 },
+    { path: 'android/mipmap-xhdpi/ic_launcher.png', size: 96 },
+    { path: 'android/mipmap-xxhdpi/ic_launcher.png', size: 144 },
+    { path: 'android/mipmap-xxxhdpi/ic_launcher.png', size: 192 },
+  ],
+  pwa: [
+    { path: 'pwa/icon-192.png', size: 192 },
+    { path: 'pwa/icon-512.png', size: 512 },
+  ],
+  ios: [
+    { path: 'ios/AppIcon-1024.png', size: 1024 },
+  ],
+  favicon: [
+    { path: 'favicon/favicon-16x16.png', size: 16 },
+    { path: 'favicon/favicon-32x32.png', size: 32 },
+    { path: 'favicon/apple-touch-icon.png', size: 180 },
+  ],
+};
+
+const $ = (id) => document.getElementById(id);
+const state = { mode: 'image', uploaded: null, source: null };
+const preview = $('preview');
+const pctx = preview.getContext('2d');
+const setStatus = (msg) => { $('status').textContent = msg; };
+
+// ---------- Ganti mode ----------
+document.querySelectorAll('input[name="mode"]').forEach((radio) => {
+  radio.addEventListener('change', () => {
+    state.mode = radio.value;
+    $('imageMode').hidden = state.mode !== 'image';
+    $('textMode').hidden = state.mode !== 'text';
+    setStatus('');
+    refresh();
+  });
+});
+
+// ---------- Upload ----------
+const drop = $('drop');
+const fileInput = $('file');
+drop.addEventListener('click', () => fileInput.click());
+drop.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+});
+drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('drag'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+drop.addEventListener('drop', (e) => {
+  e.preventDefault();
+  drop.classList.remove('drag');
+  handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => {
+  handleFile(fileInput.files[0]);
+  fileInput.value = '';
+});
+
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Gambar tidak bisa dibaca.')); };
+    img.src = url;
+  });
+}
+
+async function handleFile(file) {
+  if (!file) return;
+  try {
+    state.uploaded = await loadImage(file);
+    setStatus(`Dimuat: ${file.name} (${state.uploaded.naturalWidth}×${state.uploaded.naturalHeight})`);
+    refresh();
+  } catch (err) {
+    setStatus(err.message);
+  }
+}
+
+// ---------- Render teks ke canvas ----------
+function renderText() {
+  // Pakai code point supaya emoji tidak terpotong
+  const chars = [...$('text').value.trim()].slice(0, 4).join('');
+  if (!chars) return null;
+
+  const S = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  const family = $('font').value;
+  const weight = $('weight').value;
+
+  // Perkecil font sampai seluruh glyph muat di 90% area
+  let m;
+  for (let size = S; size >= 16; size -= 8) {
+    ctx.font = `${weight} ${size}px ${family}`;
+    m = ctx.measureText(chars);
+    const h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+    if (m.width <= S * 0.9 && h <= S * 0.9) break;
+  }
+
+  ctx.fillStyle = $('fg').value;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  const y = S / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+  ctx.fillText(chars, S / 2, y);
+  return canvas;
+}
+
+['text', 'font', 'weight', 'fg'].forEach((id) => {
+  $(id).addEventListener('input', refresh);
+  $(id).addEventListener('change', refresh);
+});
+  // ---------- Opsi ----------
+const padSlider = $('padding');
+padSlider.addEventListener('input', () => {
+  $('padVal').textContent = padSlider.value;
+  updatePreview();
+});
+['bg', 'transparent'].forEach((id) => {
+  $(id).addEventListener('input', updatePreview);
+  $(id).addEventListener('change', updatePreview);
+});
+
+function getOpts() {
+  return {
+    padding: Number(padSlider.value) / 100,
+    bg: $('bg').value,
+    transparent: $('transparent').checked,
+  };
+}
+
+// ---------- Rendering ----------
+function renderToCanvas(src, size, { padding = 0.1, bg = '#ffffff', transparent = false } = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  if (!transparent) {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, size, size);
+  }
+
+  // SVG tanpa atribut ukuran bisa memberi 0, jadi pakai 1024 sebagai cadangan
+  const sw = src.naturalWidth || src.width || 1024;
+  const sh = src.naturalHeight || src.height || 1024;
+  const inner = size * (1 - padding * 2);
+  const scale = Math.min(inner / sw, inner / sh);
+  const w = sw * scale;
+  const h = sh * scale;
+  ctx.drawImage(src, (size - w) / 2, (size - h) / 2, w, h);
+  return canvas;
+}
+
+// ---------- Sumber dan preview ----------
+function refresh() {
+  if (state.mode === 'text') {
+    state.source = renderText();
+    setStatus(state.source ? '' : 'Ketik teks untuk membuat icon.');
+  } else {
+    state.source = state.uploaded;
+  }
+  $('gen').disabled = !state.source;
+  updatePreview();
+}
+
+function updatePreview() {
+  pctx.clearRect(0, 0, preview.width, preview.height);
+  if (state.source) {
+    pctx.drawImage(renderToCanvas(state.source, preview.width, getOpts()), 0, 0);
+  }
+  }
+  // ---------- Generate ZIP ----------
+function toBlob(canvas) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error('Gagal membuat PNG'))),
+      'image/png'
+    );
+  });
+}
+
+function download(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+$('gen').addEventListener('click', async () => {
+  if (!state.source) return;
+
+  const platforms = [...document.querySelectorAll('.plat:checked')].map((el) => el.value);
+  if (platforms.length === 0) {
+    setStatus('Pilih minimal satu platform.');
+    return;
+  }
+
+  $('gen').disabled = true;
+  try {
+    const zip = new JSZip();
+    const opts = getOpts();
+    let count = 0;
+
+    for (const platform of platforms) {
+      for (const spec of SPECS[platform]) {
+        setStatus(`Membuat ${spec.path}...`);
+        const canvas = renderToCanvas(state.source, spec.size, {
+          ...opts,
+          // iOS tidak boleh memiliki alpha, jadi selalu diberi background
+          transparent: opts.transparent && platform !== 'ios',
+        });
+        zip.file(spec.path, await toBlob(canvas));
+        count++;
+      }
+    }
+
+    setStatus('Mengemas ZIP...');
+    const blob = await zip.generateAsync({ type: 'blob' });
+    download(blob, 'icons.zip');
+    setStatus(`Selesai: ${count} file dibuat.`);
+  } catch (err) {
+    setStatus(`Gagal: ${err.message}`);
+  } finally {
+    $('gen').disabled = false;
+  }
+});
+
+refresh();
+</script>
+</body>
+</html>
