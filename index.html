@@ -11,15 +11,16 @@
   h1 { font-size: 1.4rem; }
   .card { border: 1px solid #ddd; border-radius: 12px; padding: 1rem; margin-bottom: 1rem; }
   label { display: block; font-weight: 600; margin-top: .7rem; }
-  input, select, textarea { width: 100%; padding: .5rem; font-size: 1rem; border: 1px solid #bbb; border-radius: 6px; font-family: inherit; }
-  textarea { min-height: 110px; }
-  .row { display: flex; gap: .5rem; }
-  .row > * { flex: 1; }
+  input, textarea { width: 100%; padding: .5rem; font-size: 1rem; border: 1px solid #bbb; border-radius: 6px; font-family: inherit; }
+  textarea { min-height: 100px; }
+  .drop { border: 2px dashed #aaa; border-radius: 12px; padding: 1rem; margin-top: .5rem; }
   .hint { font-weight: normal; font-size: .85rem; color: #666; }
   .bad { color: #b91c1c; }
   button { padding: .6rem 1rem; border: 0; border-radius: 8px; background: #2563eb; color: #fff; font-size: 1rem; cursor: pointer; margin-top: .8rem; }
   button.sec { background: #e5e7eb; color: #222; font-size: .9rem; padding: .4rem .8rem; }
+  button:disabled { background: #999; cursor: not-allowed; }
   .opt { border-bottom: 1px solid #eee; padding: .6rem 0; }
+  #info { font-size: .9rem; background: #f3f4f6; border-radius: 8px; padding: .6rem; margin-top: .6rem; }
   #status { color: #444; min-height: 1.4em; }
 </style>
 </head>
@@ -28,51 +29,20 @@
   <h1>Generator Judul & Kata Kunci</h1>
 
   <section class="card">
-    <label for="preset">Batas platform</label>
-    <select id="preset">
-      <option value="tight">Ketat: judul 70, kata kunci 30</option>
-      <option value="loose">Longgar: judul 200, kata kunci 50</option>
-      <option value="">Manual</option>
-    </select>
-    <div class="row">
-      <div>
-        <label for="maxT">Maks. karakter judul</label>
-        <input id="maxT" type="number" min="1" value="70">
-      </div>
-      <div>
-        <label for="maxK">Maks. kata kunci</label>
-        <input id="maxK" type="number" min="1" value="30">
-      </div>
-    </div>
-  </section>
+    <label>File <span class="hint">gambar, SVG, atau video</span></label>
+    <div class="drop"><input id="file" type="file" accept="image/*,video/*,.svg"></div>
+    <div id="info" hidden></div>
 
-  <section class="card">
-    <label for="obj">Objek utama <span class="hint">contoh: woman, coffee cup</span></label>
-    <input id="obj" type="text" placeholder="woman">
+    <label for="subj">Objek utama <span class="hint">wajib, bahasa Inggris</span></label>
+    <input id="subj" type="text" placeholder="giraffe, coffee cup, woman walking">
 
-    <label for="act">Aksi <span class="hint">opsional</span></label>
-    <input id="act" type="text" placeholder="drinking coffee">
+    <label for="extra">Kata kunci tambahan <span class="hint">opsional, pisahkan koma</span></label>
+    <input id="extra" type="text" placeholder="wildlife, savanna">
 
-    <label for="place">Tempat atau latar <span class="hint">opsional</span></label>
-    <input id="place" type="text" placeholder="cafe">
+    <label for="maxK">Maks. kata kunci</label>
+    <input id="maxK" type="number" min="1" value="50">
 
-    <label for="color">Warna dominan <span class="hint">opsional, pisahkan koma</span></label>
-    <input id="color" type="text" placeholder="blue, white">
-
-    <label for="mood">Suasana</label>
-    <select id="mood">
-      <option value="">Tidak dipilih</option>
-      <option value="calm">Tenang</option>
-      <option value="energetic">Energik</option>
-      <option value="cozy">Hangat</option>
-      <option value="professional">Profesional</option>
-      <option value="happy">Ceria</option>
-    </select>
-
-    <label for="cat">Kategori</label>
-    <select id="cat"></select>
-
-    <button id="gen" type="button">Buat judul & kata kunci</button>
+    <button id="gen" type="button" disabled>Buat judul & kata kunci</button>
     <p id="status" role="status"></p>
   </section>
 
@@ -80,7 +50,7 @@
     <label>Pilihan judul</label>
     <div id="titles"></div>
 
-    <label for="kw">Kata kunci <span class="hint">boleh diedit · <span id="kc">0/30</span></span></label>
+    <label for="kw">Kata kunci <span class="hint">boleh diedit · <span id="kc"></span></span></label>
     <textarea id="kw"></textarea>
     <button id="copyKw" class="sec" type="button">Salin kata kunci</button>
   </section>
@@ -89,96 +59,191 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const STOP = ['a', 'an', 'the', 'in', 'of', 'and', 'with', 'at', 'on', 'for', 'to'];
-const MOOD = {
-  calm: ['calm', 'peaceful', 'relaxing'],
-  energetic: ['energetic', 'dynamic', 'vibrant'],
-  cozy: ['cozy', 'warm', 'comfortable'],
-  professional: ['professional', 'modern', 'clean'],
-  happy: ['happy', 'joyful', 'smiling'],
-};
-const CAT_WORDS = {
-  'Animals': ['animal', 'wildlife', 'nature'],
-  'Business': ['business', 'office', 'teamwork', 'success'],
-  'Drinks': ['drink', 'beverage', 'refreshment'],
-  'Education': ['education', 'learning', 'study'],
-  'Food': ['food', 'meal', 'fresh', 'delicious'],
-  'Health': ['health', 'wellness', 'care'],
-  'Landscapes': ['landscape', 'scenic', 'outdoor'],
-  'Lifestyle': ['lifestyle', 'everyday', 'daily'],
-  'People': ['people', 'person', 'portrait'],
-  'Sports': ['sport', 'fitness', 'active'],
-  'Technology': ['technology', 'digital', 'device'],
-  'Travel': ['travel', 'journey', 'destination'],
-};
-const PRESETS = { tight: { t: 70, k: 30 }, loose: { t: 200, k: 50 } };
+const PALETTE = [
+  ['black', 0, 0, 0], ['white', 255, 255, 255], ['gray', 128, 128, 128],
+  ['red', 220, 40, 40], ['orange', 255, 140, 0], ['yellow', 250, 220, 40],
+  ['green', 40, 160, 70], ['blue', 40, 90, 220], ['purple', 130, 60, 190],
+  ['pink', 255, 130, 180], ['brown', 130, 80, 40], ['beige', 230, 210, 170],
+];
+let info = null;
 
-const catSel = $('cat');
-catSel.innerHTML = '<option value="">Tidak dipilih</option>';
-Object.keys(CAT_WORDS).forEach((c) => {
-  const o = document.createElement('option');
-  o.value = c;
-  o.textContent = c;
-  catSel.appendChild(o);
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const setStatus = (msg) => { $('status').textContent = msg; };
+const once = (el, ev) => new Promise((res, rej) => {
+  el.addEventListener(ev, res, { once: true });
+  el.addEventListener('error', () => rej(new Error('File tidak bisa dibaca.')), { once: true });
 });
 
-const limits = () => ({
-  maxT: Math.max(1, Number($('maxT').value) || 70),
-  maxK: Math.max(1, Number($('maxK').value) || 30),
-});
-
-$('preset').addEventListener('change', () => {
-  const p = PRESETS[$('preset').value];
-  if (p) { $('maxT').value = p.t; $('maxK').value = p.k; }
-  updateKwCount();
-});
-['maxT', 'maxK'].forEach((id) => $(id).addEventListener('input', updateKwCount));
-
-const toWords = (s) => s.toLowerCase().split(/[\s,]+/).filter((w) => w.length > 1 && !STOP.includes(w));
-const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-
-// Judul disusun dari potongan input, bukan dari isi foto
-function makeTitles(o) {
-  const core = [o.obj, o.act].filter(Boolean).join(' ');
-  const place = o.place ? ` in ${o.place}` : '';
-  const list = [capFirst(core) + place];
-  if (o.mood) list.push(`${capFirst(o.mood)} ${core}${place}`);
-  if (o.color) list.push(`${capFirst(core)} with ${o.color} tones${place}`);
-  return list;
-}
-
-// Kata kunci: objek dulu, lalu aksi, latar, warna, suasana, dan kategori
-function makeKeywords(o) {
-  const out = [];
-  const add = (w) => {
-    const t = w.trim().toLowerCase();
-    if (t && !out.includes(t)) out.push(t);
-  };
-  toWords(o.obj).forEach(add);
-  toWords(o.act).forEach(add);
-  if (o.place) toWords(o.place).forEach(add);
-  toWords(o.color).forEach(add);
-  if (o.mood) MOOD[o.mood].forEach(add);
-  if (o.cat) {
-    add(o.cat);
-    CAT_WORDS[o.cat].forEach(add);
+function nearestName(r, g, b) {
+  let best = 'gray', bestD = Infinity;
+  for (const [name, pr, pg, pb] of PALETTE) {
+    const d = (r - pr) ** 2 + (g - pg) ** 2 + (b - pb) ** 2;
+    if (d < bestD) { bestD = d; best = name; }
   }
-  return out;
+  return best;
 }
 
-function parseKw(text) {
-  const seen = new Set();
-  return text.split(',')
-    .map((k) => k.trim().toLowerCase())
-    .filter((k) => k && !seen.has(k) && seen.add(k));
+// Ambil warna dominan dan cek transparansi dari piksel sebenarnya
+function analyzePixels(src) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(src, 0, 0, 64, 64);
+  const data = ctx.getImageData(0, 0, 64, 64).data;
+
+  let transparent = false;
+  const bins = new Map();
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+    if (a < 250) transparent = true;
+    if (a < 128) continue;
+    const key = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+    const bin = bins.get(key) || { n: 0, r: 0, g: 0, b: 0 };
+    bin.n++; bin.r += r; bin.g += g; bin.b += b;
+    bins.set(key, bin);
+  }
+
+  const names = new Map();
+  [...bins.values()].sort((x, y) => y.n - x.n).slice(0, 12).forEach((bin) => {
+    const name = nearestName(bin.r / bin.n, bin.g / bin.n, bin.b / bin.n);
+    names.set(name, (names.get(name) || 0) + bin.n);
+  });
+  const colors = [...names.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([n]) => n);
+  return { colors, transparent };
 }
 
-function updateKwCount() {
-  const { maxK } = limits();
-  const n = parseKw($('kw').value).length;
+async function loadFile(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    if (file.type.startsWith('video/')) {
+      const v = document.createElement('video');
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = 'auto';
+      const loaded = once(v, 'loadeddata');
+      v.src = url;
+      await loaded;
+      // Ambil satu frame di detik pertama sebagai contoh warna
+      v.currentTime = Math.min(1, (v.duration || 1) / 2);
+      await once(v, 'seeked');
+      const { colors } = analyzePixels(v);
+      return { kind: 'video', w: v.videoWidth, h: v.videoHeight, duration: v.duration, colors, transparent: false };
+    }
+
+    const img = new Image();
+    const loaded = once(img, 'load');
+    img.src = url;
+    await loaded;
+    const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name);
+    const { colors, transparent } = analyzePixels(img);
+    return {
+      kind: isSvg ? 'vector' : 'image',
+      w: img.naturalWidth || 1024,
+      h: img.naturalHeight || 1024,
+      colors,
+      transparent,
+    };
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+}
+
+function showInfo() {
+  const kindName = { image: 'Gambar', vector: 'Vektor (SVG)', video: 'Video' }[info.kind];
+  let text = `${kindName} · ${info.w}×${info.h}`;
+  if (info.kind === 'video') text += ` · ${Math.round(info.duration)} detik`;
+  text += ` · Warna: ${info.colors.join(', ') || 'tidak terdeteksi'}`;
+  text += ` · Transparan: ${info.transparent ? 'ya' : 'tidak'}`;
+  $('info').textContent = text;
+  $('info').hidden = false;
+}
+
+$('file').addEventListener('change', async () => {
+  const file = $('file').files[0];
+  if (!file) return;
+  setStatus('Membaca file...');
+  $('gen').disabled = true;
+  try {
+    info = await loadFile(file);
+    showInfo();
+    $('gen').disabled = false;
+    setStatus('File dibaca. Isi objek utama, lalu buat.');
+  } catch (err) {
+    info = null;
+    setStatus(err.message);
+  }
+});
+
+function resolutionWord(w, h) {
+  const m = Math.max(w, h);
+  return m >= 3840 ? '4k' : m >= 1920 ? 'hd' : '';
+}
+
+function updateKc() {
+  const maxK = Math.max(1, Number($('maxK').value) || 50);
+  const n = $('kw').value.split(',').map((s) => s.trim()).filter(Boolean).length;
   $('kc').textContent = `${n}/${maxK}`;
   $('kc').className = n > maxK ? 'bad' : '';
 }
-$('kw').addEventListener('input', updateKwCount);
+$('kw').addEventListener('input', updateKc);
+$('maxK').addEventListener('input', updateKc);
+
+$('gen').addEventListener('click', () => {
+  if (!info) return;
+  const subj = $('subj').value.trim();
+  if (!subj) { setStatus('Isi objek utama dulu.'); return; }
+  setStatus('');
+  const maxK = Math.max(1, Number($('maxK').value) || 50);
+
+  const orient = Math.abs(info.w - info.h) < info.h * 0.05 ? 'square' : info.w > info.h ? 'horizontal' : 'vertical';
+  const suffix = info.kind === 'vector' ? ' vector graphic' : info.kind === 'video' ? ' video footage' : '';
+  const colors = info.colors.join(' and ');
+  const s = cap(subj);
+
+  const titles = [
+    s + suffix,
+    s + (colors ? ` in ${colors}` : '') + suffix,
+    s + suffix + `, ${orient} format` + (info.transparent ? ', transparent background' : ''),
+  ];
+
+  const kws = [];
+  const add = (w) => {
+    const t = w.trim().toLowerCase();
+    if (t.length > 1 && !STOP.includes(t) && !kws.includes(t)) kws.push(t);
+  };
+  subj.split(/[\s,]+/).forEach(add);
+  $('extra').value.split(',').forEach(add);
+  info.colors.forEach(add);
+  if (info.kind === 'vector') add('vector');
+  if (info.kind === 'video') { add('video'); add('footage'); }
+  add(orient);
+  const res = resolutionWord(info.w, info.h);
+  if (res) add(res);
+  if (info.transparent) add('transparent');
+
+  const box = $('titles');
+  box.innerHTML = '';
+  titles.forEach((t) => {
+    const div = document.createElement('div');
+    div.className = 'opt';
+    const text = document.createElement('div');
+    text.textContent = t;
+    const info2 = document.createElement('small');
+    info2.className = 'hint';
+    info2.textContent = `${t.length} karakter`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sec';
+    btn.textContent = 'Salin judul';
+    btn.addEventListener('click', () => copy(t));
+    div.append(text, info2, document.createElement('br'), btn);
+    box.appendChild(div);
+  });
+
+  $('kw').value = kws.slice(0, maxK).join(', ');
+  updateKc();
+  $('out').hidden = false;
+});
 
 async function copy(text) {
   try {
@@ -191,50 +256,9 @@ async function copy(text) {
     document.execCommand('copy');
     ta.remove();
   }
-  $('status').textContent = 'Tersalin.';
+  setStatus('Tersalin.');
 }
-
-$('gen').addEventListener('click', () => {
-  const o = {
-    obj: $('obj').value.trim(),
-    act: $('act').value.trim(),
-    place: $('place').value.trim(),
-    color: $('color').value.trim(),
-    mood: $('mood').value,
-    cat: $('cat').value,
-  };
-  if (!o.obj) {
-    $('status').textContent = 'Isi objek utama dulu.';
-    return;
-  }
-  $('status').textContent = '';
-  const { maxT, maxK } = limits();
-
-  const box = $('titles');
-  box.innerHTML = '';
-  makeTitles(o).forEach((t) => {
-    const div = document.createElement('div');
-    div.className = 'opt';
-    const text = document.createElement('div');
-    text.textContent = t;
-    const info = document.createElement('small');
-    info.className = 'hint' + (t.length > maxT ? ' bad' : '');
-    info.textContent = ` ${t.length}/${maxT} karakter`;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'sec';
-    btn.textContent = 'Salin judul';
-    btn.addEventListener('click', () => copy(t));
-    div.append(text, info, document.createElement('br'), btn);
-    box.appendChild(div);
-  });
-
-  $('kw').value = makeKeywords(o).slice(0, maxK).join(', ');
-  updateKwCount();
-  $('out').hidden = false;
-});
-
 $('copyKw').addEventListener('click', () => copy($('kw').value));
 </script>
 </body>
-                          </html>
+  </html>
