@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Adobe Stock Metadata</title>
+<title>Generator Judul & Kata Kunci</title>
 <style>
   [hidden] { display: none !important; }
   * { box-sizing: border-box; }
@@ -12,208 +12,229 @@
   .card { border: 1px solid #ddd; border-radius: 12px; padding: 1rem; margin-bottom: 1rem; }
   label { display: block; font-weight: 600; margin-top: .7rem; }
   input, select, textarea { width: 100%; padding: .5rem; font-size: 1rem; border: 1px solid #bbb; border-radius: 6px; font-family: inherit; }
-  textarea { min-height: 80px; }
+  textarea { min-height: 110px; }
+  .row { display: flex; gap: .5rem; }
+  .row > * { flex: 1; }
   .hint { font-weight: normal; font-size: .85rem; color: #666; }
   .bad { color: #b91c1c; }
-  .warn { color: #b45309; }
-  .btns { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .8rem; }
-  button { padding: .55rem .9rem; border: 0; border-radius: 8px; background: #2563eb; color: #fff; font-size: .95rem; cursor: pointer; }
-  button.sec { background: #e5e7eb; color: #222; }
-  button.del { background: #fee2e2; color: #991b1b; }
-  button.copied { background: #16a34a; }
-  button:disabled { background: #999; cursor: not-allowed; }
-  .item { border-bottom: 1px solid #eee; padding: .6rem 0; }
-  .item small { color: #666; font-weight: normal; }
-  #status { min-height: 1.4em; color: #444; }
+  button { padding: .6rem 1rem; border: 0; border-radius: 8px; background: #2563eb; color: #fff; font-size: 1rem; cursor: pointer; margin-top: .8rem; }
+  button.sec { background: #e5e7eb; color: #222; font-size: .9rem; padding: .4rem .8rem; }
+  .opt { border-bottom: 1px solid #eee; padding: .6rem 0; }
+  #status { color: #444; min-height: 1.4em; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Adobe Stock: Metadata</h1>
+  <h1>Generator Judul & Kata Kunci</h1>
 
   <section class="card">
-    <label for="title">Judul <span class="hint" id="tc">0/70</span></label>
-    <input id="title" type="text" placeholder="Judul singkat dan deskriptif">
+    <label for="preset">Batas platform</label>
+    <select id="preset">
+      <option value="tight">Ketat: judul 70, kata kunci 30</option>
+      <option value="loose">Longgar: judul 200, kata kunci 50</option>
+      <option value="">Manual</option>
+    </select>
+    <div class="row">
+      <div>
+        <label for="maxT">Maks. karakter judul</label>
+        <input id="maxT" type="number" min="1" value="70">
+      </div>
+      <div>
+        <label for="maxK">Maks. kata kunci</label>
+        <input id="maxK" type="number" min="1" value="30">
+      </div>
+    </div>
+  </section>
 
-    <label for="kw">Kata kunci <span class="hint" id="kc">0/50</span></label>
-    <textarea id="kw" placeholder="Pisahkan dengan koma: coffee, cup, morning"></textarea>
-    <div id="kwMsg" class="hint"></div>
+  <section class="card">
+    <label for="obj">Objek utama <span class="hint">contoh: woman, coffee cup</span></label>
+    <input id="obj" type="text" placeholder="woman">
+
+    <label for="act">Aksi <span class="hint">opsional</span></label>
+    <input id="act" type="text" placeholder="drinking coffee">
+
+    <label for="place">Tempat atau latar <span class="hint">opsional</span></label>
+    <input id="place" type="text" placeholder="cafe">
+
+    <label for="color">Warna dominan <span class="hint">opsional, pisahkan koma</span></label>
+    <input id="color" type="text" placeholder="blue, white">
+
+    <label for="mood">Suasana</label>
+    <select id="mood">
+      <option value="">Tidak dipilih</option>
+      <option value="calm">Tenang</option>
+      <option value="energetic">Energik</option>
+      <option value="cozy">Hangat</option>
+      <option value="professional">Profesional</option>
+      <option value="happy">Ceria</option>
+    </select>
 
     <label for="cat">Kategori</label>
     <select id="cat"></select>
 
-    <div class="btns">
-      <button id="add" type="button">Tambah ke daftar</button>
-      <button id="clear" class="sec" type="button">Kosongkan form</button>
-    </div>
+    <button id="gen" type="button">Buat judul & kata kunci</button>
     <p id="status" role="status"></p>
   </section>
 
-  <section class="card">
-    <strong id="head">Daftar (0)</strong>
-    <div id="list"></div>
-    <div class="btns">
-      <button id="copyAll" class="sec" type="button" disabled>Salin semua</button>
-      <button id="clearAll" class="sec" type="button">Hapus semua</button>
-    </div>
+  <section class="card" id="out" hidden>
+    <label>Pilihan judul</label>
+    <div id="titles"></div>
+
+    <label for="kw">Kata kunci <span class="hint">boleh diedit · <span id="kc">0/30</span></span></label>
+    <textarea id="kw"></textarea>
+    <button id="copyKw" class="sec" type="button">Salin kata kunci</button>
   </section>
 </main>
 
 <script>
 const $ = (id) => document.getElementById(id);
-const KEY = 'adobestock-rows';
-const CATS = [
-  'Animals', 'Buildings and Architecture', 'Business', 'Drinks', 'Environment',
-  'States of Mind', 'Food', 'Graphic Resources', 'Hobbies and Leisure', 'Industry',
-  'Landscapes', 'Lifestyle', 'People', 'Plants and Flowers', 'Culture and Religion',
-  'Science', 'Social Issues', 'Sports', 'Technology', 'Transport', 'Travel',
-];
+const STOP = ['a', 'an', 'the', 'in', 'of', 'and', 'with', 'at', 'on', 'for', 'to'];
+const MOOD = {
+  calm: ['calm', 'peaceful', 'relaxing'],
+  energetic: ['energetic', 'dynamic', 'vibrant'],
+  cozy: ['cozy', 'warm', 'comfortable'],
+  professional: ['professional', 'modern', 'clean'],
+  happy: ['happy', 'joyful', 'smiling'],
+};
+const CAT_WORDS = {
+  'Animals': ['animal', 'wildlife', 'nature'],
+  'Business': ['business', 'office', 'teamwork', 'success'],
+  'Drinks': ['drink', 'beverage', 'refreshment'],
+  'Education': ['education', 'learning', 'study'],
+  'Food': ['food', 'meal', 'fresh', 'delicious'],
+  'Health': ['health', 'wellness', 'care'],
+  'Landscapes': ['landscape', 'scenic', 'outdoor'],
+  'Lifestyle': ['lifestyle', 'everyday', 'daily'],
+  'People': ['people', 'person', 'portrait'],
+  'Sports': ['sport', 'fitness', 'active'],
+  'Technology': ['technology', 'digital', 'device'],
+  'Travel': ['travel', 'journey', 'destination'],
+};
+const PRESETS = { tight: { t: 70, k: 30 }, loose: { t: 200, k: 50 } };
 
-let rows = [];
-try { rows = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { rows = []; }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(rows)); } catch {} };
-const setStatus = (msg) => { $('status').textContent = msg; };
-
-CATS.forEach((c, i) => {
+const catSel = $('cat');
+catSel.innerHTML = '<option value="">Tidak dipilih</option>';
+Object.keys(CAT_WORDS).forEach((c) => {
   const o = document.createElement('option');
   o.value = c;
-  o.textContent = `${i + 1}. ${c}`;
-  $('cat').appendChild(o);
+  o.textContent = c;
+  catSel.appendChild(o);
 });
 
-// Pecah kata kunci, rapikan, dan buang duplikat
-function parseKw(text) {
-  const seen = new Set();
+const limits = () => ({
+  maxT: Math.max(1, Number($('maxT').value) || 70),
+  maxK: Math.max(1, Number($('maxK').value) || 30),
+});
+
+$('preset').addEventListener('change', () => {
+  const p = PRESETS[$('preset').value];
+  if (p) { $('maxT').value = p.t; $('maxK').value = p.k; }
+  updateKwCount();
+});
+['maxT', 'maxK'].forEach((id) => $(id).addEventListener('input', updateKwCount));
+
+const toWords = (s) => s.toLowerCase().split(/[\s,]+/).filter((w) => w.length > 1 && !STOP.includes(w));
+const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// Judul disusun dari potongan input, bukan dari isi foto
+function makeTitles(o) {
+  const core = [o.obj, o.act].filter(Boolean).join(' ');
+  const place = o.place ? ` in ${o.place}` : '';
+  const list = [capFirst(core) + place];
+  if (o.mood) list.push(`${capFirst(o.mood)} ${core}${place}`);
+  if (o.color) list.push(`${capFirst(core)} with ${o.color} tones${place}`);
+  return list;
+}
+
+// Kata kunci: objek dulu, lalu aksi, latar, warna, suasana, dan kategori
+function makeKeywords(o) {
   const out = [];
-  for (let k of text.split(',')) {
-    k = k.trim().toLowerCase().replace(/\s+/g, ' ');
-    if (k && !seen.has(k)) { seen.add(k); out.push(k); }
+  const add = (w) => {
+    const t = w.trim().toLowerCase();
+    if (t && !out.includes(t)) out.push(t);
+  };
+  toWords(o.obj).forEach(add);
+  toWords(o.act).forEach(add);
+  if (o.place) toWords(o.place).forEach(add);
+  toWords(o.color).forEach(add);
+  if (o.mood) MOOD[o.mood].forEach(add);
+  if (o.cat) {
+    add(o.cat);
+    CAT_WORDS[o.cat].forEach(add);
   }
   return out;
 }
 
-function updateCounts() {
-  const t = $('title').value.trim();
-  $('tc').textContent = `${t.length}/70`;
-  $('tc').className = t.length > 70 ? 'bad hint' : 'hint';
-
-  const k = parseKw($('kw').value);
-  $('kc').textContent = `${k.length}/50`;
-  $('kc').className = k.length > 50 ? 'bad hint' : 'hint';
-
-  let msg = '', cls = 'hint';
-  if (k.length > 50) { msg = 'Terlalu banyak. Maksimal 50 kata kunci.'; cls = 'bad hint'; }
-  else if (k.length > 0 && k.length < 10) { msg = 'Disarankan minimal 10 kata kunci.'; cls = 'warn hint'; }
-  $('kwMsg').textContent = msg;
-  $('kwMsg').className = cls;
+function parseKw(text) {
+  const seen = new Set();
+  return text.split(',')
+    .map((k) => k.trim().toLowerCase())
+    .filter((k) => k && !seen.has(k) && seen.add(k));
 }
-['title', 'kw'].forEach((id) => $(id).addEventListener('input', updateCounts));
 
-function clearForm() {
-  $('title').value = '';
-  $('kw').value = '';
-  updateCounts();
+function updateKwCount() {
+  const { maxK } = limits();
+  const n = parseKw($('kw').value).length;
+  $('kc').textContent = `${n}/${maxK}`;
+  $('kc').className = n > maxK ? 'bad' : '';
 }
-$('clear').addEventListener('click', () => { clearForm(); setStatus(''); });
+$('kw').addEventListener('input', updateKwCount);
 
-// Salin ke clipboard, dengan cadangan untuk browser yang tidak mendukung
-function copyText(text, btn) {
-  const done = () => {
-    const old = btn.textContent;
-    btn.textContent = 'Tersalin ✓';
-    btn.classList.add('copied');
-    setTimeout(() => { btn.textContent = old; btn.classList.remove('copied'); }, 1200);
-  };
-  const fallback = () => {
+async function copy(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
     const ta = document.createElement('textarea');
     ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
     document.body.appendChild(ta);
     ta.select();
-    try { document.execCommand('copy'); done(); }
-    catch { setStatus('Gagal menyalin. Tahan teks lalu salin manual.'); }
+    document.execCommand('copy');
     ta.remove();
-  };
-  if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(text).then(done).catch(fallback);
-  } else {
-    fallback();
   }
+  $('status').textContent = 'Tersalin.';
 }
 
-$('add').addEventListener('click', () => {
-  const title = $('title').value.trim();
-  const keywords = parseKw($('kw').value);
-  const category = $('cat').value;
-  if (!title) return setStatus('Isi judul dulu.');
-  if (keywords.length === 0) return setStatus('Isi kata kunci dulu.');
-  if (keywords.length > 50) return setStatus(`Kata kunci ada ${keywords.length}, maksimal 50.`);
+$('gen').addEventListener('click', () => {
+  const o = {
+    obj: $('obj').value.trim(),
+    act: $('act').value.trim(),
+    place: $('place').value.trim(),
+    color: $('color').value.trim(),
+    mood: $('mood').value,
+    cat: $('cat').value,
+  };
+  if (!o.obj) {
+    $('status').textContent = 'Isi objek utama dulu.';
+    return;
+  }
+  $('status').textContent = '';
+  const { maxT, maxK } = limits();
 
-  rows.push({ title, keywords: keywords.join(', '), category });
-  save();
-  renderRows();
-  clearForm();
-  setStatus(`Ditambahkan. Total ${rows.length} file.`);
-});
-
-function mkBtn(label, cls, fn) {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.textContent = label;
-  if (cls) b.className = cls;
-  b.addEventListener('click', () => fn(b));
-  return b;
-}
-
-function renderRows() {
-  const list = $('list');
-  list.innerHTML = '';
-  rows.forEach((r, i) => {
+  const box = $('titles');
+  box.innerHTML = '';
+  makeTitles(o).forEach((t) => {
     const div = document.createElement('div');
-    div.className = 'item';
-
-    const title = document.createElement('strong');
-    title.textContent = `${i + 1}. ${r.title}`;
-    const cat = document.createElement('small');
-    cat.textContent = ` (${r.category})`;
-    const kw = document.createElement('div');
-    kw.className = 'hint';
-    kw.textContent = r.keywords;
-
-    const btns = document.createElement('div');
-    btns.className = 'btns';
-    btns.append(
-      mkBtn('Salin judul', '', (b) => copyText(r.title, b)),
-      mkBtn('Salin kata kunci', '', (b) => copyText(r.keywords, b)),
-      mkBtn('Hapus', 'del', () => { rows.splice(i, 1); save(); renderRows(); })
-    );
-
-    div.append(title, cat, kw, btns);
-    list.appendChild(div);
+    div.className = 'opt';
+    const text = document.createElement('div');
+    text.textContent = t;
+    const info = document.createElement('small');
+    info.className = 'hint' + (t.length > maxT ? ' bad' : '');
+    info.textContent = ` ${t.length}/${maxT} karakter`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sec';
+    btn.textContent = 'Salin judul';
+    btn.addEventListener('click', () => copy(t));
+    div.append(text, info, document.createElement('br'), btn);
+    box.appendChild(div);
   });
-  $('head').textContent = `Daftar (${rows.length})`;
-  $('copyAll').disabled = rows.length === 0;
-}
 
-$('copyAll').addEventListener('click', () => {
-  const text = rows
-    .map((r) => `Judul: ${r.title}\nKata kunci: ${r.keywords}\nKategori: ${r.category}`)
-    .join('\n\n');
-  copyText(text, $('copyAll'));
+  $('kw').value = makeKeywords(o).slice(0, maxK).join(', ');
+  updateKwCount();
+  $('out').hidden = false;
 });
 
-$('clearAll').addEventListener('click', () => {
-  if (rows.length === 0) return;
-  if (!confirm('Hapus semua baris dari daftar?')) return;
-  rows = [];
-  save();
-  renderRows();
-  setStatus('Daftar dikosongkan.');
-});
-
-updateCounts();
-renderRows();
+$('copyKw').addEventListener('click', () => copy($('kw').value));
 </script>
 </body>
-</html>
+                          </html>
