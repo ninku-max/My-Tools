@@ -4,51 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>My Tools</title>
-<style>
-  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 1.5rem auto; padding: 0 1rem; color: #222; }
-  h1 { font-size: 1.5rem; }
-  .grid { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
-  a.card { display: block; border: 1px solid #ddd; border-radius: 12px; padding: 1rem; text-decoration: none; color: #222; background: #fff; }
-  a.card:hover, a.card:focus { border-color: #2563eb; background: #eff6ff; }
-  a.card strong { display: block; margin-bottom: .3rem; color: #2563eb; }
-  small { color: #666; }
-</style>
-</head>
-<body>
-<main>
-  <h1>My Tools</h1>
-  <div class="grid" id="grid"></div>
-</main>
-
-<script>
-// Tambahkan tool baru di sini: name, file (nama file di repo), dan desc
-const TOOLS = [
-  { name: 'Generator Judul & Kata Kunci', file: 'keyword.html', desc: 'Susun judul dan kata kunci untuk stok foto, vektor, atau video.' },
-  { name: 'Konverter File', file: 'konverter.html', desc: 'Ubah format JPG, PNG, WebP, dan SVG, lalu atur ukurannya.' },
-  { name: 'Pattern Generator', file: 'pattern.html', desc: 'Buat ubin pola berulang dari ikon atau gambar.' },
-];
-
-const grid = document.getElementById('grid');
-for (const t of TOOLS) {
-  const a = document.createElement('a');
-  a.className = 'card';
-  a.href = t.file;
-  const title = document.createElement('strong');
-  title.textContent = t.name;
-  const desc = document.createElement('small');
-  desc.textContent = t.desc;
-  a.append(title, desc);
-  grid.appendChild(a);
-}
-</script>
-</body>
-</html>
-<!DOCTYPE html>
-<html lang="id">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>My Tools</title>
 <link rel="stylesheet" href="style.css">
 <style>
   .tools { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); margin-top: 1.25rem; }
